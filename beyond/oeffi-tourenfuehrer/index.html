@@ -48,6 +48,9 @@ tfoot td{font-weight:700;border-top:2px solid var(--fg);border-bottom:0}td.z{opa
 .pop dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0 4px;font-size:12.5px}.pop dt{color:var(--muted)}.pop dd{margin:0}
 .pop a{color:var(--accent);font-weight:600;text-decoration:none}
 .note{font-size:11.5px;color:var(--muted)}
+.bgsw{display:flex;background:var(--soft);border-radius:8px;padding:2px;gap:2px;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.bgsw button{border:0;background:none;padding:5px 10px;border-radius:6px;font:600 12.5px var(--fb);color:var(--muted);cursor:pointer}
+.bgsw button[aria-pressed=true]{background:var(--panel);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.12)}
 @media (max-width:900px){.main{grid-template-columns:1fr;grid-template-rows:60vh auto}.app{height:auto}aside{border-left:0;border-top:1px solid var(--line)}.legend{font-size:11.5px;min-width:0}}
 </style>
 </head>
@@ -73,19 +76,31 @@ function f(n){return n==null?"–":Number(n).toLocaleString("de-AT");}
 function dOf(t){return t.d||"none";}
 function col(o){return mode==="gau"?GC[o.g]:DC[dOf(o)];}
 function txt(hex){var v=parseInt(hex.slice(1),16);return (0.299*(v>>16)+0.587*((v>>8)&255)+0.114*(v&255))>160?"#111":"#fff";}
-var map=L.map("map",{zoomSnap:.25,minZoom:7,maxZoom:15}).fitBounds([[46.94,12.08],[48.06,13.96]]);
+var map=L.map("map",{zoomSnap:.25,minZoom:7,maxZoom:17}).fitBounds([[46.94,12.08],[48.06,13.96]]);
 map.attributionControl.setPrefix(false);
-L.tileLayer("https://mapsneu.wien.gv.at/basemap/bmapgelaende/grau/google3857/{z}/{y}/{x}.jpeg",{maxZoom:15,opacity:.6,attribution:'Gelände: <a href="https://basemap.at">basemap.at</a> · Natural Earth · Bezirksgrenzen: Statistik Austria'}).addTo(map);
+var bmap=L.tileLayer("https://mapsneu.wien.gv.at/basemap/bmapgelaende/grau/google3857/{z}/{y}/{x}.jpeg",{maxZoom:17,maxNativeZoom:15,opacity:.6,attribution:'Gelände: <a href="https://basemap.at">basemap.at</a> · Natural Earth · Bezirksgrenzen: Statistik Austria'});
+var otm=L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",{subdomains:"abc",maxZoom:17,attribution:'Karte: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende, SRTM · Darstellung: © <a href="https://opentopomap.org">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC-BY-SA</a>) · Bezirksgrenzen: Statistik Austria'});
+var deco=L.layerGroup();
 var B=D.base,g=function(o){return o[1];};
 var land=g(B.land),rings=B.land[0]==="MultiPolygon"?land.map(function(p){return p[0];}):[land[0]];
-L.polygon([[[60,0],[60,30],[35,30],[35,0]]].concat(rings),{stroke:false,fillColor:C("map-out"),fillOpacity:.55,interactive:false}).addTo(map);
+var mask=L.polygon([[[60,0],[60,30],[35,30],[35,0]]].concat(rings),{stroke:false,fillColor:C("map-out"),fillOpacity:.55,interactive:false}).addTo(map);
 var gauPolys={};
 GK.forEach(function(k){gauPolys[k]=L.polygon(g(B.gau[k]),{color:C("gauline"),weight:1.3,fillColor:GC[k],fillOpacity:.07,interactive:false}).addTo(map);
  L.tooltip({permanent:true,direction:"center",className:"gl",interactive:false}).setLatLng({A:[47.93,13.2],B:[47.62,13.28],C:[47.33,12.6],D:[47.27,13.25],E:[47.15,13.72]}[k]).setContent(GA[k]).addTo(map);});
-B.lakes.forEach(function(o){L.polygon(g(o),{stroke:false,fillColor:C("water"),fillOpacity:1,interactive:false}).addTo(map);});
-B.rivers.forEach(function(o){L.polyline(g(o),{color:C("water"),weight:1.4,interactive:false}).addTo(map);});
-B.rail.forEach(function(o){L.polyline(g(o),{color:C("rail"),weight:2.2,opacity:.45,interactive:false}).addTo(map);L.polyline(g(o),{color:C("railgap"),weight:1,dashArray:"5 5",interactive:false}).addTo(map);});
-TOWNS.forEach(function(t){L.circleMarker([t[1],t[2]],{radius:2.6,stroke:false,fillColor:C("label"),fillOpacity:1,interactive:false}).bindTooltip(t[0],{permanent:true,direction:"right",className:"town",offset:[2,0]}).addTo(map);});
+B.lakes.forEach(function(o){L.polygon(g(o),{stroke:false,fillColor:C("water"),fillOpacity:1,interactive:false}).addTo(deco);});
+B.rivers.forEach(function(o){L.polyline(g(o),{color:C("water"),weight:1.4,interactive:false}).addTo(deco);});
+B.rail.forEach(function(o){L.polyline(g(o),{color:C("rail"),weight:2.2,opacity:.45,interactive:false}).addTo(deco);L.polyline(g(o),{color:C("railgap"),weight:1,dashArray:"5 5",interactive:false}).addTo(deco);});
+TOWNS.forEach(function(t){L.circleMarker([t[1],t[2]],{radius:2.6,stroke:false,fillColor:C("label"),fillOpacity:1,interactive:false}).bindTooltip(t[0],{permanent:true,direction:"right",className:"town",offset:[2,0]}).addTo(deco);});
+var bg="base"; try{ if(localStorage.getItem("oetf-bg")==="otm") bg="otm"; }catch(e){}
+function setBg(b){ bg=b; try{ localStorage.setItem("oetf-bg",b); }catch(e){}
+ if(b==="otm"){ map.removeLayer(bmap); map.removeLayer(deco); otm.addTo(map); mask.setStyle({fillOpacity:.35}); }
+ else { map.removeLayer(otm); bmap.addTo(map); deco.addTo(map); mask.setStyle({fillOpacity:.55}); }
+ GK.forEach(function(k){gauPolys[k].setStyle({fillOpacity:mode==="gau"&&b!=="otm"?.07:0});});
+ document.querySelectorAll(".bgsw button").forEach(function(x){x.setAttribute("aria-pressed",x.dataset.bg===b?"true":"false");}); }
+var BgCtl=L.Control.extend({options:{position:"topright"},onAdd:function(){ var d=L.DomUtil.create("div","bgsw"); d.setAttribute("role","group"); d.setAttribute("aria-label","Hintergrundkarte");
+ d.innerHTML='<button type="button" data-bg="base">Übersicht</button><button type="button" data-bg="otm">OpenTopoMap</button>';
+ L.DomEvent.disableClickPropagation(d); d.querySelectorAll("button").forEach(function(x){ x.addEventListener("click",function(){ setBg(x.dataset.bg); }); }); return d; }});
+new BgCtl().addTo(map);
 var layer=L.layerGroup().addTo(map);
 function badge(lab,c,v,m,p){var st=(v||p)?"color:"+c+";border-color:"+c:"background:"+c+";color:"+txt(c);if(m)st+=";box-shadow:0 0 0 1.5px var(--land),0 0 0 3px "+c+",0 0 0 4.5px var(--land)";return '<span class="badge'+(v?" v":"")+(p?" p":"")+'" style="'+st+'">'+esc(lab)+(p?"?":"")+'</span>';}
 function pop(o,planned){
@@ -98,7 +113,7 @@ function pop(o,planned){
 }
 function draw(){
  layer.clearLayers();
- GK.forEach(function(k){gauPolys[k].setStyle({fillOpacity:mode==="gau"?.07:0});});
+ GK.forEach(function(k){gauPolys[k].setStyle({fillOpacity:mode==="gau"&&bg!=="otm"?.07:0});});
  D.tracks.slice().sort(function(a,b){return b.v-a.v;}).forEach(function(t){
   var c=col(t);
   L.polyline(t.c,{color:C("land"),weight:t.v?5:6.5,opacity:.9,interactive:false}).addTo(layer);
@@ -127,6 +142,7 @@ function side(){var s=stats(),h='<div class="big"><b>'+s.main+'</b><div><strong>
  h+='<p class="hint">Arbeitsstand vom '+esc(D.asof)+'. Strecken und Höhenmeter gerundet. Varianten sind strichliert, geplante Touren ohne Track punktiert an ungefährer Lage.</p>';
  document.getElementById("side").innerHTML=h;}
 document.querySelectorAll(".seg button").forEach(function(b){b.addEventListener("click",function(){mode=b.dataset.m;document.querySelectorAll(".seg button").forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false");});draw();});});
+setBg(bg);
 draw();
 })();
 </script>
